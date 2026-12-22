@@ -37,6 +37,14 @@ twice.
   with `--hdd c.img --write`, and run `HFORMAT C:/S/B/P` (2 heads, 306
   cylinders for this size). Without `--write`, changes are thrown away.
 
+### As a Mac app
+
+    ./packaging/make_app.sh
+
+makes `dist/Tandy 2000.app`, which can be moved to Applications (it needs Python 3
+and Apple's command line tools). It asks for the boot ROM the first time. It is
+not notarized, so another Mac will warn before opening it.
+
 ### In the window
 
 - Ctrl+Alt with P pause, R reset, F full screen, M monitor, S screenshot (to
@@ -58,5 +66,6 @@ What was checked, and where this differs from the FPGA core:
 - `crates/i186`: the 80186 and its on-chip peripherals
 - `crates/tandy2000`: the machine; no window, sound or files
 - `crates/tandy2000-emu`: the `tandy2000` program
+- `packaging`: the Mac app and the drawing of its icon
 
 License: GPL-2.0-or-later.

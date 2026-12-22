@@ -1147,6 +1147,11 @@ impl eframe::App for Gui {
     }
 }
 
+/// Drawn by `packaging/icon.py`.
+fn icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default()
+}
+
 pub fn run(args: Args, keep: bool, problem: Option<String>) -> Result<(), String> {
     let mut b = EventLoop::<eframe::UserEvent>::with_user_event();
     #[cfg(target_os = "macos")]
@@ -1160,7 +1165,8 @@ pub fn run(args: Args, keep: bool, problem: Option<String>) -> Result<(), String
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([800.0, 600.0 + BARS])
-            .with_min_inner_size([480.0, 360.0]),
+            .with_min_inner_size([480.0, 360.0])
+            .with_icon(icon()),
         ..Default::default()
     };
     let shared = Arc::<Shared>::default();
@@ -1283,6 +1289,13 @@ mod tests {
 
     fn in_drive(h: &mut Harness<'static, Option<Gui>>, s: Slot) -> bool {
         gui(h).emu.fresh_status().disks[s.index()].is_some()
+    }
+
+    #[test]
+    fn icon_loads() {
+        let i = icon();
+        assert_eq!((i.width, i.height), (256, 256));
+        assert_eq!(i.rgba[3], 0); // Clear in the corner
     }
 
     #[test]
