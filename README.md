@@ -35,7 +35,7 @@ G mouse, Up/Down volume, Q quit.
 ## Accuracy
 
 What was checked, and where this differs from the FPGA core:
-[docs/ACCURACY.md](docs/ACCURACY.md).
+[docs/ACCURACY.md](docs/ACCURACY.md). What is left to do: [docs/todo.md](docs/todo.md).
 
 ## Layout
 
