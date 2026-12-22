@@ -1,0 +1,10 @@
+- The reference is the FPGA core at `../T2000_MiSTer` (`rtl/*.sv`, `docs/todo.md`); port behaviour from it rather than guessing, and note deliberate deviations in `docs/ACCURACY.md`.
+- ROMs and disk images never go in the repo; the user's copies are in `roms/` (gitignored).
+- Time is counted in 56 MHz units (`crates/tandy2000/src/time.rs`): CPU clock 7, 8253 tick 28. Headless runs are deterministic.
+- Checks: `cargo test --release`, `cargo clippy --release --all-targets`, `cargo fmt --all --check`. `tests/boot.rs` silently passes without `roms/`.
+- Compare with the core: `../T2000_MiSTer/sim/build_paced/Vtandy2k_sim` (real CPU speed, minutes per 240 frames; run it in the background) takes the same `--bios --fdd0 --ram --frames --shot-frames --screenshot --keys --log-io --log-fdc --real-floppy` options. Compare floppy commands and screenshots, not times: see "Known timing difference" in ACCURACY.md.
+- `--log-io` goes to stdout (buffered) and `--log-fdc` to stderr: in one file their order is not reliable; use the times.
+- Typing headless: `--type '700:\n\p30\n'` answers date and time (from a hard disk use 900). DOS drops keys typed too early.
+- Flight Simulator's disk does not cold boot (nor does it on the core): run `fs` from DOS. Its questions: display (a), mode (b), mouse (n).
+- `DIAG2000`: DOS211 in A, T2KDIAG in B, `b:`, `cd \diag`, `a:debug diag2000.obj <gee.txt`, with `--ram 256 --serial-loopback`.
+- `crates/i186` came from `../Mindset_Rust` and has since changed (cascaded 8259As, DRQ and timer pins, fetch wait states).

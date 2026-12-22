@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+.DS_Store
+# Copyrighted ROMs and disk images never go in the repo
+/roms/*
+!/roms/README.md
+*.rom
+*.bin
+*.img
+*.imd
+*.IMD
+*.dsk
+*.hdv
+/out
+/dist

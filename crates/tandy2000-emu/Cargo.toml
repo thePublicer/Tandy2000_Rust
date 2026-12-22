@@ -1,0 +1,22 @@
+[package]
+name = "tandy2000-emu"
+description = "Tandy 2000 emulator frontend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tandy2000"
+path = "src/main.rs"
+
+[features]
+default = ["window", "audio"]
+window = ["dep:minifb"]
+audio = ["dep:cpal"]
+
+[dependencies]
+tandy2000 = { path = "../tandy2000" }
+png = "0.17"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+minifb = { version = "0.27", optional = true, default-features = false, features = ["x11"] }
+cpal = { version = "0.15", optional = true }

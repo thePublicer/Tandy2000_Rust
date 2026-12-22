@@ -1,0 +1,8 @@
+[package]
+name = "i186"
+description = "Cycle-counted Intel 80186 CPU + integrated Peripheral Control Block"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

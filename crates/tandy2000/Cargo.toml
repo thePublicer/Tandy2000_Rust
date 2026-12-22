@@ -1,0 +1,9 @@
+[package]
+name = "tandy2000"
+description = "Tandy 2000 / 2000HD machine, ported from the T2000_MiSTer FPGA core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+i186 = { path = "../i186" }
