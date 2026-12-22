@@ -11,3 +11,5 @@
 - The window: `emu.rs` runs the machine on its own thread, `input.rs` takes raw keys and mouse before egui sees them, `gui.rs` draws. Its tests use egui_kittest with `step()`, never `run()` (the machine repaints all the time, so it does not settle).
 - `--log-speed` prints speed and sound gaps each second. macOS stops redrawing a window that is fully covered; the machine keeps running.
 - Without `--headless`, `--frames` does not end the program.
+- In `--type`, a digit after `\pN` joins the number (`\p608` waits 608 frames): send it with a second `--type F:...`.
+- Mouse in DOS programs: boot from a copy of DOS02112 with `MOUSE.SYS` (from DOS211) and `DEVICE=MOUSE.SYS` in `CONFIG.SYS`.

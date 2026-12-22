@@ -18,14 +18,33 @@ Its simulator ran the same ROM and disks, with CPU and floppies at real speed:
 
 ## Checked by running software
 
-- `HFORMAT C:/S/B/P` of a 5 MB disk, boot from it, `COPY`, `DIR >PRN`.
-- Flight Simulator 2.12 to the runway view, with sound. Lumena to its first
-  prompt (it then wants a pen).
-- Tandy's `DIAG2000`: floppy interrupt, 8259/8253 ports and 7 passes of the
-  memory data test without errors; RS-232 polling finished 300 baud and was
-  echoing at 1200 when the run ended.
+Without a window, with MS-DOS 2.11.02:
 
-Not tried: mouse in software, `HDDIAG`, real-speed hard disk use, Windows.
+- Floppies at real speed: `FORMAT B:/S`, then `COPY *.*`. All 34 files equal,
+  byte for byte.
+- Hard disks: `HFORMAT /S/B/P` of 5, 10 and 20 MB, and of a 5 MB drive D next to
+  a 10 MB drive C. Files copied to the 10 and 20 MB disks and to D are equal, and
+  the 5 and 20 MB disks boot. `DIR >PRN`.
+- `CLOCKSET` and `CLOCKGET` keep the date and time. `MOUSE.SYS` reports movement
+  and the left button.
+- Flight Simulator 2.12 to the runway view, with sound; with `MOUSE.SYS` loaded
+  its pointer follows the mouse.
+- BASIC: `LINE`, `CIRCLE`, `PAINT`, `DRAW`, `GET`, `PUT` and `POINT` in `SCREEN`
+  1 to 4.
+- `MOUSE.EXE`: clock, button and movement, with the same counts as the core.
+- `HDDIAG` on a 10 MB disk: task registers, format, and sequential, slew and
+  random reads and writes, 0 errors. Only the format covered the whole disk.
+- `DIAG2000` at 256 KB:
+  - Keyboard (every key), keyboard and floppy interrupts, 8259 and 8253 ports,
+    beeper, printer.
+  - Floppy: one whole pass of format, write and read, 0 errors.
+  - Memory: 7 passes of the data test, and part of a pass of the long and short
+    address tests (a whole one takes hours), 0 errors.
+  - RS-232 polling: 300 to 9600 baud. Interrupt mode stops with `DSR line is not
+    ready`, as on the core: the program turns DTR off, then checks DSR, which the
+    plug connects to it.
+
+Not tried: real-speed hard disk use, and Windows, DeskMate and Lotus 1-2-3.
 
 ## Known timing difference
 
@@ -54,3 +73,7 @@ real-speed floppies the gap later moves in steps of up to a disk turn.
   The core shows the same. As in the core, the ROM's table of display pages is
   extended for 896 KB.
 - With one hard disk fitted, DOS waits several seconds for a second one.
+- The DOS211 disk prints garbage while it starts: its `CONFIG.SYS` wants drivers
+  from a drive C. The core shows the same.
+- Lumena waits for a drawing tablet on the serial port (`PRESS PEN DEVICE`); the
+  mouse does not work there.

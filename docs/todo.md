@@ -32,15 +32,13 @@ computer was busy.
 
 ## Test with software
 
-- [ ] Mouse: `MOUSE.SYS` from the DOS211 disk, and Flight Simulator
-- [ ] `CLOCKGET` and `CLOCKSET`
-- [ ] `DIAG2000`: RS-232 above 300 baud to the end, RS-232 interrupt mode,
-      keyboard, beeper, floppy, printer, and the long and short address tests
-- [ ] `HDDIAG`
-- [ ] `FORMAT B: /S` and `COPY`, comparing every file, at real floppy speed
-- [ ] 10 and 20 MB hard disks, and two hard disks
-- [ ] BASIC graphics modes
-- [ ] Lumena past its "press pen device" prompt
+Done, with no emulator faults found: mouse, clock, `DIAG2000`, `HDDIAG`, `FORMAT`
+and `COPY`, hard disks of 5 to 20 MB, two hard disks, and BASIC graphics. Details
+are in [ACCURACY.md](ACCURACY.md).
+
+- [ ] `DIAG2000` RS-232 interrupt mode: needs a loopback plug with pin 22 open
+- [ ] Lumena past its "press pen device" prompt: needs a serial drawing tablet
+- [ ] Hard disks of 15 and 30 MB
 - [ ] Windows 1.01, DeskMate and Lotus 1-2-3 (these disks are not in `roms/`)
 
 ## Accuracy
