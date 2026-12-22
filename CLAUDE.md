@@ -8,3 +8,6 @@
 - Flight Simulator's disk does not cold boot (nor does it on the core): run `fs` from DOS. Its questions: display (a), mode (b), mouse (n).
 - `DIAG2000`: DOS211 in A, T2KDIAG in B, `b:`, `cd \diag`, `a:debug diag2000.obj <gee.txt`, with `--ram 256 --serial-loopback`.
 - `crates/i186` came from `../Mindset_Rust` and has since changed (cascaded 8259As, DRQ and timer pins, fetch wait states).
+- The window: `emu.rs` runs the machine on its own thread, `input.rs` takes raw keys and mouse before egui sees them, `gui.rs` draws. Its tests use egui_kittest with `step()`, never `run()` (the machine repaints all the time, so it does not settle).
+- `--log-speed` prints speed and sound gaps each second. macOS stops redrawing a window that is fully covered; the machine keeps running.
+- Without `--headless`, `--frames` does not end the program.

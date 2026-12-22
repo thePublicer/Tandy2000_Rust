@@ -13,6 +13,7 @@ pub struct SoundOut {
     queue: Arc<Mutex<VecDeque<[f32; 2]>>>,
     /// Percent.
     volume: Arc<AtomicU32>,
+    gaps: Arc<AtomicU32>,
     pub rate: u32,
 }
 
@@ -35,6 +36,9 @@ impl SoundOut {
         let q = queue.clone();
         let volume = Arc::new(AtomicU32::new(100));
         let vol = volume.clone();
+        let gaps = Arc::new(AtomicU32::new(0));
+        let missed = gaps.clone();
+        let mut dry = true; // Nothing has come yet: not a gap.
         let mut last = [0.0f32; 2];
         let stream = dev
             .build_output_stream(
@@ -46,6 +50,10 @@ impl SoundOut {
                         // On underrun hold the last value (no click).
                         if let Some(s) = q.pop_front() {
                             last = s;
+                            dry = false;
+                        } else if !dry {
+                            dry = true;
+                            missed.fetch_add(1, Ordering::Relaxed);
                         }
                         for (i, o) in frame.iter_mut().enumerate() {
                             *o = last[i.min(1)] * v;
@@ -61,6 +69,7 @@ impl SoundOut {
             _stream: stream,
             queue,
             volume,
+            gaps,
             rate,
         })
     }
@@ -75,6 +84,7 @@ impl SoundOut {
     pub fn sink(&self) -> SoundSink {
         SoundSink {
             queue: self.queue.clone(),
+            gaps: self.gaps.clone(),
             rate: self.rate,
         }
     }
@@ -84,10 +94,16 @@ impl SoundOut {
 #[derive(Clone)]
 pub struct SoundSink {
     queue: Arc<Mutex<VecDeque<[f32; 2]>>>,
+    gaps: Arc<AtomicU32>,
     pub rate: u32,
 }
 
 impl SoundSink {
+    /// How often the queue ran dry.
+    pub fn gaps(&self) -> u32 {
+        self.gaps.load(Ordering::Relaxed)
+    }
+
     pub fn push(&self, s: &[[i16; 2]]) {
         let mut q = self.queue.lock().unwrap();
         q.extend(

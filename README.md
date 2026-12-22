@@ -16,6 +16,14 @@ and the Hi-Res graphics board; keyboard, clock/mouse board, printer, speaker.
 
 ## Run
 
+    cargo run --release
+
+opens the window. If there is no boot ROM in `roms/`, it asks for one. Insert
+disks from the Disks menu or the status bar, or drop image files on the window.
+Settings, disks and window choices are remembered.
+
+With options it starts just as they say, and remembers nothing:
+
     cargo run --release -- --fdd0 roms/DOS02112.IMD
 
 `--help` lists all options. DOS asks for the date and time first: press Enter
@@ -29,8 +37,16 @@ twice.
   with `--hdd c.img --write`, and run `HFORMAT C:/S/B/P` (2 heads, 306
   cylinders for this size). Without `--write`, changes are thrown away.
 
-Window keys: Ctrl+Alt with S screenshot, M monitor, F floppy speed, R reset,
-G mouse, Up/Down volume, Q quit.
+### In the window
+
+- Ctrl+Alt with P pause, R reset, F full screen, M monitor, S screenshot (to
+  Pictures), G mouse, Up/Down volume. On a Mac, Command+V types the clipboard's
+  text and Command+Q quits.
+- Keys the host does not have (HOLD, BREAK, PRINT and others) are in the Input
+  menu. On a Mac, F13, F14 and F15 are PRINT, HOLD and BREAK.
+- Changes to disks are kept in memory unless "Save changes to the disk files" is
+  on in the Disks menu; the program asks before it throws any away. `.IMD` files
+  are never written: use "Save as..." for a raw copy.
 
 ## Accuracy
 

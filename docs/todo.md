@@ -12,17 +12,23 @@ Results so far and deliberate differences from the FPGA core are in
 - [x] Hard disk controller: format, boot and copy checked with MS-DOS 2.11.02
 - [x] Text and Hi-Res video
 - [x] Window and headless programs, with scripted keys, screenshots and WAV
+- [x] Window with menus, settings, disk changes and drag and drop, with tests
 - [x] Floppy commands and pictures compared with the core's simulator
 
 ## Try in the window
 
-Everything so far was checked headless; the window has only been opened.
+Checked on macOS: the four monitor types, small and full screen sizes, letters,
+digits and punctuation, Ctrl+Alt with P, G, M and F, mouse grab and release,
+settings and file dialogs, and sound without gaps for 5 minutes and while the
+computer was busy.
 
-- [ ] Picture, monitor types and scaling
-- [ ] Live sound: no gaps or drift over a long run
-- [ ] Every keyboard key, and the Ctrl+Alt shortcuts
-- [ ] Mouse grab and release
-- [ ] Windows and Linux builds (only macOS has been built)
+- [ ] Keys not pressed for real yet: Caps Lock, Num Lock, arrows, the keypad, and
+      F keys other than F3; Shift with `- = . /` on the main keys
+- [ ] Ctrl+Alt with R, S, Up and Down; pasting; drag and drop
+- [ ] Moving a pointer in a program with the grabbed mouse
+- [ ] Sound over an hour or more
+- [ ] Run it on Windows and Linux (the code
+      type-checks for both, on Linux without sound; never built or run there)
 
 ## Test with software
 
@@ -50,8 +56,8 @@ Everything so far was checked headless; the window has only been opened.
 
 ## Features
 
-- [ ] Save changes to `.IMD` disks (`--write` only saves raw images)
-- [ ] Change disks while the window is open (`--swap-fdd0` needs a frame number)
+- [ ] Save changes to `.IMD` disks (only raw images are saved; "Save as..."
+      makes a raw copy)
 - [ ] Connect the serial port to the host (only a loopback plug now)
 - [ ] Save states
 

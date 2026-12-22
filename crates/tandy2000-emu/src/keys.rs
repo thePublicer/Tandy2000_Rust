@@ -199,6 +199,29 @@ pub fn typed(frame: u64, text: &str) -> Result<Vec<Event>, String> {
     Ok(out)
 }
 
+/// Type pasted text from `frame` on. Also returns how many characters the
+/// keyboard does not have.
+#[cfg_attr(not(feature = "window"), allow(dead_code))]
+pub fn paste(frame: u64, text: &str) -> (Vec<Event>, usize) {
+    let (mut out, mut at, mut skipped) = (Vec::new(), frame, 0);
+    for c in text.replace("\r\n", "\n").chars() {
+        let key = match c {
+            '\n' | '\r' => Some((0x5A, false)),
+            '\t' => Some((0x0D, false)),
+            '\\' => Some((0x5D, false)),
+            c => character(c),
+        };
+        match key {
+            Some((k, shift)) => {
+                stroke(&mut out, at, 2, k, shift);
+                at += 5;
+            }
+            None => skipped += 1,
+        }
+    }
+    (out, skipped)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,5 +237,13 @@ mod tests {
         assert_eq!(t[2].frame, 105);
         assert_eq!(t[2].key, SHIFT);
         assert_eq!(t.last().unwrap().key, 0x5A);
+    }
+
+    #[test]
+    fn pasted_text() {
+        let (e, skipped) = paste(10, "a\\\r\nB€");
+        let down: Vec<_> = e.iter().filter(|e| e.press).map(|e| e.key).collect();
+        assert_eq!(down, [0x1C, 0x5D, 0x5A, SHIFT, 0x32]);
+        assert_eq!((e[0].frame, skipped), (10, 1));
     }
 }

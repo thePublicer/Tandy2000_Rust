@@ -1,16 +1,21 @@
 //! Tandy 2000 emulator: command line, headless runs, and the window.
 
+#[cfg(feature = "window")]
+mod emu;
+#[cfg(feature = "window")]
+mod gui;
+#[cfg(feature = "window")]
+mod input;
 mod keys;
+#[cfg(feature = "window")]
+mod settings;
 #[cfg(feature = "audio")]
 mod sound;
 mod wav;
-#[cfg(feature = "window")]
-mod window;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use chrono::{Datelike, Timelike};
 use tandy2000::disk::Disk;
 use tandy2000::hdc::HardDisk;
 use tandy2000::video::Monitor;
@@ -52,13 +57,16 @@ Output and logs:
   --printer FILE       Save what is printed
   --log-io             I/O cycles on standard output
   --log-fdc            Floppy commands on standard error
-  --mute               No sound
+  --log-speed          Window: speed and gaps in the sound, once a second
 
-Window keys: Ctrl+Alt with S screenshot, M monitor, F floppy speed, R reset,
-  G mouse, Up/Down volume, Q quit. F11/F12 are the Tandy keys. HOLD is Scroll Lock.
+Window (everything is in its menus; without options it starts as last left):
+  --mute, --volume N   Sound off, or N percent
+  --square             Square dots instead of the 4:3 shape of a monitor
+  Ctrl+Alt with G mouse, R reset, P pause, S screenshot, M monitor,
+  F full screen, Up/Down volume. HOLD is Scroll Lock.
 ";
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Args {
     bios: Option<PathBuf>,
     cfg: Config,
@@ -80,14 +88,18 @@ pub struct Args {
     log_io: bool,
     log_fdc: bool,
     mute: bool,
+    volume: u32,
+    square: bool,
+    log_speed: bool,
 }
 
-fn parse() -> Result<Args, String> {
+fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let mut a = Args {
         frames: 600,
+        volume: 100,
         ..Args::default()
     };
-    let mut it = std::env::args().skip(1);
+    let mut it = args.into_iter();
     let mut drive = 0;
     while let Some(arg) = it.next() {
         let mut val = || it.next().ok_or(format!("{arg} needs a value"));
@@ -161,6 +173,9 @@ fn parse() -> Result<Args, String> {
             "--log-io" => a.log_io = true,
             "--log-fdc" => a.log_fdc = true,
             "--mute" => a.mute = true,
+            "--volume" => a.volume = num::<u32>(val()?)?.min(100),
+            "--square" => a.square = true,
+            "--log-speed" => a.log_speed = true,
             s if s.starts_with('-') => return Err(format!("unknown option {s} (see --help)")),
             _ if drive < 2 => {
                 a.fdd[drive] = Some(arg.into());
@@ -189,15 +204,36 @@ fn load_floppy(p: &Path) -> Result<Disk, String> {
     Ok(d)
 }
 
-fn build(a: &Args) -> Result<Machine, String> {
-    let rom = match &a.bios {
-        Some(p) => p.clone(),
-        None => ["roms/boot.rom", "../roms/boot.rom", "boot.rom"]
+/// The boot ROM's file: the one named, or one in the usual places.
+fn find_rom(a: &Args) -> Option<PathBuf> {
+    a.bios.clone().or_else(|| {
+        ["roms/boot.rom", "../roms/boot.rom", "boot.rom"]
             .iter()
             .map(PathBuf::from)
             .find(|p| p.exists())
-            .ok_or("no boot ROM: put it at roms/boot.rom or use --bios (see roms/README.md)")?,
-    };
+    })
+}
+
+/// Set the battery clock to the host's time.
+#[cfg(feature = "window")]
+fn set_clock(m: &mut Machine) {
+    use chrono::{Datelike, Timelike};
+    let t = chrono::Local::now();
+    let now = m.board.now;
+    m.board.clkmouse.set_clock(
+        t.month() as u8,
+        t.day() as u8,
+        t.hour() as u8,
+        t.minute() as u8,
+        t.second() as u8,
+        now,
+    );
+}
+
+/// The machine for a headless run.
+fn build(a: &Args) -> Result<Machine, String> {
+    let rom = find_rom(a)
+        .ok_or("no boot ROM: put it at roms/boot.rom or use --bios (see roms/README.md)")?;
     let mut m = Machine::new(a.cfg, &read(&rom)?).map_err(|e| e.to_string())?;
     let b = &mut m.board;
     for d in 0..2 {
@@ -219,39 +255,30 @@ fn build(a: &Args) -> Result<Machine, String> {
         b.serial_loopback = true;
         m.reset();
     }
-    let b = &mut m.board;
-    // Headless runs always start at the same time.
-    if a.headless {
-        b.clkmouse.set_clock(1, 1, 0, 0, 0, 0);
-    } else {
-        let t = chrono::Local::now();
-        b.clkmouse.set_clock(
-            t.month() as u8,
-            t.day() as u8,
-            t.hour() as u8,
-            t.minute() as u8,
-            t.second() as u8,
-            0,
-        );
-    }
+    // Runs always start at the same time.
+    m.board.clkmouse.set_clock(1, 1, 0, 0, 0, 0);
     Ok(m)
 }
 
 fn save_png(m: &Machine, p: &Path) -> Result<(), String> {
     let v = &m.board.video;
-    let f = std::fs::File::create(p).map_err(|e| format!("{}: {e}", p.display()))?;
-    let mut e = png::Encoder::new(std::io::BufWriter::new(f), v.width as u32, v.height as u32);
-    e.set_color(png::ColorType::Rgb);
-    e.set_depth(png::BitDepth::Eight);
-    let data: Vec<u8> =
-        v.fb.iter()
-            .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8])
-            .collect();
-    e.write_header()
-        .and_then(|mut w| w.write_image_data(&data))
-        .map_err(|e| format!("{}: {e}", p.display()))?;
+    write_png(&v.fb, v.width, v.height, p)?;
     println!("Screenshot: {}", p.display());
     Ok(())
+}
+
+fn write_png(fb: &[u32], width: usize, height: usize, p: &Path) -> Result<(), String> {
+    let f = std::fs::File::create(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let mut e = png::Encoder::new(std::io::BufWriter::new(f), width as u32, height as u32);
+    e.set_color(png::ColorType::Rgb);
+    e.set_depth(png::BitDepth::Eight);
+    let data: Vec<u8> = fb
+        .iter()
+        .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8])
+        .collect();
+    e.write_header()
+        .and_then(|mut w| w.write_image_data(&data))
+        .map_err(|e| format!("{}: {e}", p.display()))
 }
 
 /// Save what was printed, and with --write the changed disk images.
@@ -351,17 +378,22 @@ fn headless(a: &Args, m: &mut Machine) -> Result<(), String> {
 }
 
 fn run() -> Result<(), String> {
-    let a = parse()?;
-    let mut m = build(&a)?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let a = parse(args.iter().cloned())?;
     if a.headless {
+        let mut m = build(&a)?;
         headless(&a, &mut m)?;
-    } else {
-        #[cfg(feature = "window")]
-        window::run(&a, &mut m)?;
-        #[cfg(not(feature = "window"))]
-        return Err("built without a window: use --headless".into());
+        return save_all(&a, &mut m);
     }
-    save_all(&a, &mut m)
+    #[cfg(feature = "window")]
+    return if args.is_empty() {
+        let (a, problem) = settings::load();
+        gui::run(a, true, problem)
+    } else {
+        gui::run(a, false, None)
+    };
+    #[cfg(not(feature = "window"))]
+    Err("built without a window: use --headless".into())
 }
 
 fn main() -> ExitCode {

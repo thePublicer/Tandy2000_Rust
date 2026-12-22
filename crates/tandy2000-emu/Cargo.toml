@@ -11,12 +11,18 @@ path = "src/main.rs"
 
 [features]
 default = ["window", "audio"]
-window = ["dep:minifb"]
+window = ["dep:eframe", "dep:rfd", "dep:winit"]
 audio = ["dep:cpal"]
 
 [dependencies]
 tandy2000 = { path = "../tandy2000" }
 png = "0.17"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-minifb = { version = "0.27", optional = true, default-features = false, features = ["x11"] }
+eframe = { version = "0.38", optional = true, default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
+rfd = { version = "0.18", optional = true }
+# The version eframe uses: it gives the keys as the keyboard sends them.
+winit = { version = "0.30", optional = true, default-features = false }
 cpal = { version = "0.15", optional = true }
+
+[dev-dependencies]
+egui_kittest = "0.38"

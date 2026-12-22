@@ -27,7 +27,7 @@ const MAIN_RAM: u32 = 0x40000;
 
 const SPEAKER: i32 = 6144;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Config {
     /// 128 to 896, in steps of 128.
     pub ram_kb: usize,
@@ -79,7 +79,7 @@ pub struct Board {
     dcd: bool,
     ri: bool,
     /// Where to write I/O cycles, if anywhere.
-    pub log_io: Option<Box<dyn std::io::Write>>,
+    pub log_io: Option<Box<dyn std::io::Write + Send>>,
     next_tick: u64,
     odd_tick: bool,
     baud: bool,
