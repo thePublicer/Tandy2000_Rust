@@ -15,3 +15,4 @@
 - Mouse in DOS programs: boot from a copy of DOS02112 with `MOUSE.SYS` (from DOS211) and `DEVICE=MOUSE.SYS` in `CONFIG.SYS`.
 - Icon: `packaging/icon.py` draws it. After a change run `python3 packaging/icon.py crates/tandy2000-emu/assets/icon.png 256` too (built into the program; without it eframe shows its own logo in the Dock). Keep Apple's outline, or macOS puts the icon on a plate.
 - To try the app without touching the user's settings: `open -n "dist/Tandy 2000.app" --env HOME=<temporary folder>`.
+- `fat.rs` adds host files to floppies in memory and mounts the disk again, so DOS sees a disk change. Its DOS test (`dos_uses_added_files`) silently passes without `roms/`.

@@ -15,6 +15,7 @@ use tandy2000::kbd::Key;
 use tandy2000::time::HZ;
 use tandy2000::{Config, Machine};
 
+use crate::fat::{self, Refused};
 use crate::{keys, Args};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +207,40 @@ impl Emu {
         }
         self.files[s.index()] = None;
         Ok(())
+    }
+
+    /// Copy files onto the floppy disk in a drive, or onto a new one if it is
+    /// empty. Gives the names they got.
+    pub fn add_files(
+        &mut self,
+        drive: usize,
+        files: &[fat::File],
+        replace: bool,
+    ) -> Result<Vec<String>, Refused> {
+        let no = |s: &str| Err(Refused::Other(s.into()));
+        let Some(m) = &mut self.m else {
+            return no("The machine is not running.");
+        };
+        let fdc = &mut m.board.fdc;
+        let mut disk = match &fdc.disks[drive] {
+            Some(_) if fdc.light(drive) => {
+                return no("The drive is busy. Try again when its light is off.");
+            }
+            Some(d) if d.write_protect => return no("The disk is write protected."),
+            Some(d) => d.clone(),
+            None => Disk::from_raw(vec![0; 737_280]),
+        };
+        if disk.data.iter().all(|&b| b == 0) {
+            // Blank: DOS would want it formatted first.
+            if let Some(d) = fat::format(disk.data.len()) {
+                disk.data = d;
+            }
+        }
+        let names = fat::add(&mut disk.data, files, replace)?;
+        disk.dirty = true;
+        // As if it had been taken out for this, so that DOS reads it again.
+        fdc.mount(drive, Some(disk));
+        Ok(names)
     }
 
     pub fn protect(&mut self, s: Slot, on: bool) {
@@ -576,5 +611,76 @@ fn pace(e: &mut Emu, ran: u64, next: &mut Instant) {
         std::thread::sleep(*next - now);
     } else if now - *next > Duration::from_millis(100) {
         *next = now;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fat::tests::{file, get};
+
+    /// Files come and go while DOS runs and writes to the same disk. Needs
+    /// the ROM and DOS disk in `roms/`.
+    #[test]
+    fn dos_uses_added_files() {
+        let roms = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../roms");
+        let (Ok(rom), Ok(dos)) = (
+            std::fs::read(roms.join("boot.rom")),
+            std::fs::read(roms.join("DOS02112.IMD")),
+        ) else {
+            return;
+        };
+        for blank in [None, Some(368_640)] {
+            let mut e = Emu::new(&crate::parse([]).unwrap());
+            e.start(Config::default(), &rom).unwrap();
+            e.insert(Slot::Floppy(0), dos.clone(), None, true).unwrap();
+            if let Some(size) = blank {
+                e.insert(Slot::Floppy(1), vec![0; size], None, true)
+                    .unwrap();
+            }
+            let run = |e: &mut Emu, text: &str, frames: u64| {
+                let (keys, _) = keys::paste(e.frame, text);
+                e.typing.extend(keys);
+                for _ in 0..frames {
+                    e.run_frame();
+                }
+            };
+            let add = |e: &mut Emu, f: &[fat::File], replace| {
+                e.add_files(1, f, replace).unwrap();
+            };
+            let disk = |e: &Emu| {
+                let d = &e.m.as_ref().unwrap().board.fdc.disks[1];
+                d.as_ref().unwrap().data.clone()
+            };
+            let (a, b, c) = (
+                file("a.bin", 30_000, 1),
+                file("b.bin", 20_000, 2),
+                file("a.bin", 40_000, 3),
+            );
+            run(&mut e, "", 700);
+            run(&mut e, "\n", 60);
+            run(&mut e, "\n", 240);
+            add(&mut e, &[a], false);
+            run(&mut e, "copy b:a.bin b:a2.bin\n", 400);
+            // DOS has the disk's tables in memory now, but must read them again.
+            add(&mut e, &[b], false);
+            run(&mut e, "copy b:b.bin b:b2.bin\n", 400);
+            add(&mut e, &[c], true);
+            run(&mut e, "copy b:a.bin b:a3.bin\n", 400);
+            run(&mut e, "del b:b.bin\n", 200);
+            let d = disk(&e);
+            let old = file("", 30_000, 1).data;
+            let new = file("", 40_000, 3).data;
+            let b = file("", 20_000, 2).data;
+            assert!(get(&d, "B.BIN").is_none());
+            for (name, want) in [
+                ("A.BIN", &new),
+                ("A2.BIN", &old),
+                ("A3.BIN", &new),
+                ("B2.BIN", &b),
+            ] {
+                assert!(get(&d, name).as_ref() == Some(want), "{name} {blank:?}");
+            }
+        }
     }
 }

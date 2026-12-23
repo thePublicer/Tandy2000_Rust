@@ -3,6 +3,8 @@
 #[cfg(feature = "window")]
 mod emu;
 #[cfg(feature = "window")]
+mod fat;
+#[cfg(feature = "window")]
 mod gui;
 #[cfg(feature = "window")]
 mod input;

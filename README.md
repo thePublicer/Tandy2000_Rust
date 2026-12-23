@@ -52,6 +52,8 @@ not notarized, so another Mac will warn before opening it.
   text and Command+Q quits.
 - Keys the host does not have (HOLD, BREAK, PRINT and others) are in the Input
   menu. On a Mac, F13, F14 and F15 are PRINT, HOLD and BREAK.
+- To use files of your computer, choose "Add files..." in a floppy drive's menu.
+  They go on the disk in the drive, or on a new 720 KB disk if it is empty.
 - Changes to disks are kept in memory unless "Save changes to the disk files" is
   on in the Disks menu; the program asks before it throws any away. `.IMD` files
   are never written: use "Save as..." for a raw copy.

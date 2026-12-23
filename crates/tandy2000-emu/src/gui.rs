@@ -17,6 +17,7 @@ use tandy2000::Config;
 use winit::event_loop::{ControlFlow, EventLoop};
 
 use crate::emu::{Handle, Slot, Status};
+use crate::fat::{self, Refused};
 use crate::input::{host_caps, Hot, Router, Shared, Shell};
 use crate::{find_rom, settings, Args};
 
@@ -47,6 +48,8 @@ enum Dialog {
     Unsaved(Action),
     /// Changing hard disks restarts the machine. True: discard changes.
     Restart(Action, bool),
+    /// Files with these names are on the floppy disk already.
+    Replace(usize, Vec<PathBuf>, Vec<String>),
     Settings(Draft),
     Help,
 }
@@ -115,6 +118,34 @@ fn read_image(s: Slot, p: &Path) -> Result<Vec<u8>, String> {
         }
     }
     Ok(d)
+}
+
+/// Read a file that is to go on a floppy disk.
+fn read_file(p: &Path) -> Result<fat::File, String> {
+    use chrono::{Datelike, Timelike};
+    let no = |e: String| format!("{}\n{e}", p.display());
+    let m = std::fs::metadata(p).map_err(|e| no(e.to_string()))?;
+    if !m.is_file() {
+        return Err(no("Only files can be added, not folders.".into()));
+    }
+    if m.len() > 1_474_560 {
+        return Err(no("This file is too large for a floppy disk.".into()));
+    }
+    let t: chrono::DateTime<chrono::Local> = m
+        .modified()
+        .unwrap_or_else(|_| std::time::SystemTime::now())
+        .into();
+    let year = t.year().clamp(1980, 2107) - 1980;
+    Ok(fat::File {
+        name: p
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        data: read(p)?,
+        time: (t.hour() << 11 | t.minute() << 5 | (t.second() / 2)) as u16,
+        date: ((year as u32) << 9 | t.month() << 5 | t.day()) as u16,
+    })
 }
 
 fn image_dialog(s: Slot, dir: Option<&Path>) -> rfd::FileDialog {
@@ -209,6 +240,41 @@ impl Gui {
         self.emu.ask(move |e| e.insert(s, d, Some(to), discard))?;
         *self.path(s) = Some(p.to_path_buf());
         Ok(())
+    }
+
+    /// Copy files of this computer onto a floppy disk.
+    fn add_files(&mut self, drive: usize, paths: Vec<PathBuf>, replace: bool) {
+        let files: Vec<_> = match paths.iter().map(|p| read_file(p)).collect() {
+            Ok(f) => f,
+            Err(e) => return self.message(format!("No files were added.\n{e}")),
+        };
+        let from: Vec<_> = files.iter().map(|f| f.name.clone()).collect();
+        let to = Slot::Floppy(drive).name();
+        match self.emu.ask(move |e| e.add_files(drive, &files, replace)) {
+            Ok(names) => {
+                let n = names.len();
+                let s = if n == 1 { "" } else { "s" };
+                let done = format!("Added {n} file{s} to {to}");
+                let changed: Vec<_> = from
+                    .iter()
+                    .zip(&names)
+                    .filter(|(a, b)| !a.eq_ignore_ascii_case(b))
+                    .map(|(a, b)| format!("{b}: {a}"))
+                    .collect();
+                if changed.is_empty() {
+                    self.note(done);
+                } else {
+                    self.message(format!(
+                        "{done}. DOS needs shorter names for these:\n\n{}",
+                        changed.join("\n")
+                    ));
+                }
+            }
+            Err(Refused::Exists(names)) => {
+                self.dialogs.push(Dialog::Replace(drive, paths, names));
+            }
+            Err(Refused::Other(e)) => self.message(format!("No files were added.\n{e}")),
+        }
     }
 
     /// Do something with disks, after the questions it needs.
@@ -698,6 +764,19 @@ impl Gui {
                 }
             }
         });
+        if let Slot::Floppy(drive) = s {
+            let b = ui.button("Add files...").on_hover_text(
+                "Copy files from this computer onto the disk, \
+                 or onto a new one if the drive is empty.",
+            );
+            if b.clicked() {
+                ui.close();
+                let title = format!("Add files to {}", s.name());
+                if let Some(p) = rfd::FileDialog::new().set_title(title).pick_files() {
+                    self.add_files(drive, p, false);
+                }
+            }
+        }
         ui.separator();
         ui.add_enabled_ui(d.is_some(), |ui| {
             if ui.button("Save as...").clicked() {
@@ -982,6 +1061,7 @@ impl Gui {
             Request(Action),
             Discard(Action),
             Perform(Action, bool),
+            Replace(usize, Vec<PathBuf>),
             Apply(Draft),
             PickRom,
             Nothing,
@@ -1032,6 +1112,21 @@ impl Gui {
                     ui.horizontal(|ui| {
                         if ui.button("Restart").clicked() {
                             then = Then::Perform(a.clone(), *discard);
+                            close = true;
+                        }
+                        close |= ui.button("Cancel").clicked();
+                    });
+                }
+                Dialog::Replace(drive, paths, names) => {
+                    ui.label(format!(
+                        "On the disk in {} already:\n\n{}",
+                        Slot::Floppy(*drive).name(),
+                        names.join("\n")
+                    ));
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Replace").clicked() {
+                            then = Then::Replace(*drive, std::mem::take(paths));
                             close = true;
                         }
                         close |= ui.button("Cancel").clicked();
@@ -1094,6 +1189,8 @@ impl Gui {
                         "Most programs start from the DOS prompt, not by booting their \
                          disk. For Flight Simulator, start DOS, put its disk in drive A \
                          and type FS.",
+                        "To use files of this computer, choose Disks > Drive B > Add \
+                         files... and type DIR B: in DOS.",
                         "To make a hard disk, insert a blank one and type HFORMAT C:/S/B/P. \
                          Give it the heads and cylinders shown in the menu.",
                         "Changes to disks last until you quit, unless \"Save changes to \
@@ -1120,6 +1217,7 @@ impl Gui {
             Then::Request(a) => self.request(a),
             Then::Discard(a) => self.confirmed(a, true),
             Then::Perform(a, discard) => self.perform(a, discard),
+            Then::Replace(drive, paths) => self.add_files(drive, paths, true),
             Then::Apply(d) => self.apply(d),
             Then::PickRom => {
                 let p = rfd::FileDialog::new().set_title("Boot ROM").pick_file();
@@ -1380,6 +1478,54 @@ mod tests {
         // Only the user can decide to lose them.
         click(&mut h, "Discard the changes");
         assert!(!in_drive(&mut h, Slot::Floppy(0)));
+    }
+
+    #[test]
+    fn files_are_added_to_a_disk() {
+        let f = Folder::new("files");
+        let mut h = window(f.args());
+        let p = f.0.join("note.txt");
+        std::fs::write(&p, "one").unwrap();
+        let find = |h: &mut Harness<'static, Option<Gui>>, text: &'static [u8]| {
+            gui(h).emu.ask(move |e| {
+                let d = &e.m.as_ref().unwrap().board.fdc.disks[1];
+                let d = &d.as_ref().unwrap().data;
+                d.windows(text.len()).any(|w| w == text)
+            })
+        };
+        // An empty drive gets a new disk, which is not lost unasked.
+        gui(&mut h).add_files(1, vec![p.clone()], false);
+        assert!(gui(&mut h).note.is_some());
+        assert!(find(&mut h, b"NOTE    TXT"));
+        assert!(find(&mut h, b"one\0"));
+        let st = gui(&mut h).emu.fresh_status();
+        assert!(st.disks[1].as_ref().unwrap().unsaved);
+
+        std::fs::write(&p, "two").unwrap();
+        gui(&mut h).add_files(1, vec![p.clone()], false);
+        settle(&mut h);
+        click(&mut h, "Cancel");
+        assert!(!find(&mut h, b"two\0"));
+        gui(&mut h).add_files(1, vec![p.clone()], false);
+        settle(&mut h);
+        click(&mut h, "Replace");
+        assert!(find(&mut h, b"two\0"));
+
+        // Changed names are shown.
+        let long = f.0.join("a long name.txt");
+        std::fs::write(&long, "x").unwrap();
+        gui(&mut h).add_files(1, vec![long], false);
+        assert!(matches!(
+            gui(&mut h).dialogs.pop(),
+            Some(Dialog::Message(_))
+        ));
+
+        // Folders and protected disks are refused.
+        gui(&mut h).add_files(1, vec![f.0.clone()], false);
+        assert!(gui(&mut h).dialogs.pop().is_some());
+        gui(&mut h).emu.send(|e| e.protect(Slot::Floppy(1), true));
+        gui(&mut h).add_files(1, vec![p], true);
+        assert!(gui(&mut h).dialogs.pop().is_some());
     }
 
     #[test]

@@ -13,6 +13,7 @@ Results so far and deliberate differences from the FPGA core are in
 - [x] Text and Hi-Res video
 - [x] Window and headless programs, with scripted keys, screenshots and WAV
 - [x] Window with menus, settings, disk changes and drag and drop, with tests
+- [x] Adding the host's files to floppy disks, checked with MS-DOS
 - [x] Floppy commands and pictures compared with the core's simulator
 
 ## Try in the window
@@ -57,6 +58,7 @@ are in [ACCURACY.md](ACCURACY.md).
 - [ ] Save changes to `.IMD` disks (only raw images are saved; "Save as..."
       makes a raw copy)
 - [ ] Connect the serial port to the host (only a loopback plug now)
+- [ ] Copy files from a floppy disk to the host, and add files to hard disks
 - [ ] Save states
 
 ## Project
