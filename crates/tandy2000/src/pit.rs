@@ -7,6 +7,8 @@
 struct Ch {
     cnt: u16,
     reload: u16,
+    /// Low byte of a two-byte count whose high byte is still to come.
+    lo: u8,
     latch: Option<u16>,
     rw: u8,
     mode: u8,
@@ -42,6 +44,7 @@ impl Ch {
         Ch {
             cnt: 0,
             reload: 0,
+            lo: 0,
             latch: None,
             rw: 3,
             mode: 0,
@@ -140,7 +143,7 @@ impl Ch {
             1 => v as u16,
             2 => (v as u16) << 8,
             _ if !self.wr_hi => {
-                self.reload = self.reload & 0xFF00 | v as u16;
+                self.lo = v;
                 self.wr_hi = true;
                 if m0 {
                     self.running = false;
@@ -150,13 +153,17 @@ impl Ch {
             }
             _ => {
                 self.wr_hi = false;
-                self.reload & 0xFF | (v as u16) << 8
+                self.lo as u16 | (v as u16) << 8
             }
         };
         self.reload = full;
-        self.cnt = full;
         self.loaded = true;
-        self.running = self.mode & 3 != 1;
+        // While counting, modes 1 to 3 finish what they are at: the one-shot,
+        // the period or the half-cycle. Then they take the new count.
+        if m0 || !self.running {
+            self.cnt = full;
+            self.running = self.mode & 3 != 1;
+        }
         if m0 {
             self.out = false;
         }
@@ -268,6 +275,113 @@ mod tests {
         assert!(rises.windows(2).all(|w| w[1] - w[0] == 13), "{rises:?}");
         let high = s[rises[0]..rises[1]].iter().filter(|&&b| b).count();
         assert_eq!(high, 7);
+    }
+
+    /// Channel 0 after a control word, with the gate on.
+    fn channel(control: u8, count: u16) -> Pit {
+        let mut p = Pit::default();
+        p.set_gate(0, true);
+        p.clock(0);
+        p.write(3, control);
+        write(&mut p, count);
+        p
+    }
+
+    fn write(p: &mut Pit, count: u16) {
+        let [lo, hi] = count.to_le_bytes();
+        p.write(0, lo);
+        p.write(0, hi);
+    }
+
+    fn run(p: &mut Pit, clocks: usize) -> Vec<bool> {
+        let mut v = Vec::new();
+        for _ in 0..clocks {
+            p.clock(0);
+            v.push(p.out(0));
+        }
+        v
+    }
+
+    /// Lengths of the runs of equal levels, without the last one.
+    fn runs(s: &[bool]) -> Vec<usize> {
+        let mut v: Vec<_> = s.chunk_by(|a, b| a == b).map(|c| c.len()).collect();
+        v.pop();
+        v
+    }
+
+    #[test]
+    fn same_count_again_changes_nothing() {
+        for control in [0x34, 0x36] {
+            for count in [20, 21] {
+                let want = run(&mut channel(control, count), 400);
+                let mut p = channel(control, count);
+                let mut got = Vec::new();
+                while got.len() < 400 {
+                    got.extend(run(&mut p, 1));
+                    if got.len() % 7 == 0 {
+                        write(&mut p, count);
+                    }
+                }
+                assert_eq!(got, want, "control {control:#x}, count {count}");
+            }
+        }
+    }
+
+    #[test]
+    fn new_count_waits_for_the_end_of_the_half_cycle() {
+        let mut p = channel(0x36, 20);
+        let mut s = run(&mut p, 23); // 3 clocks into a high half
+        write(&mut p, 8);
+        s.extend(run(&mut p, 24));
+        assert_eq!(runs(&s)[1..], [10, 10, 4, 4, 4, 4]);
+    }
+
+    #[test]
+    fn new_count_waits_for_the_end_of_the_period() {
+        let mut p = channel(0x34, 20);
+        let mut s = run(&mut p, 23);
+        write(&mut p, 8);
+        s.extend(run(&mut p, 32));
+        assert_eq!(runs(&s)[1..], [1, 19, 1, 7, 1, 7]);
+    }
+
+    #[test]
+    fn half_a_count_is_not_used() {
+        let mut p = channel(0x36, 0x0114);
+        run(&mut p, 5);
+        p.write(0, 2);
+        let s = run(&mut p, 1000);
+        assert!(runs(&s)[1..].iter().all(|&n| n == 0x8A));
+    }
+
+    #[test]
+    fn gate_and_control_word_load_a_count_at_once() {
+        let mut p = channel(0x36, 1000);
+        run(&mut p, 10);
+        write(&mut p, 8);
+        p.set_gate(0, false);
+        p.set_gate(0, true);
+        assert_eq!(runs(&run(&mut p, 18))[1..], [4, 4, 4]);
+
+        let mut p = channel(0x36, 1000);
+        run(&mut p, 10);
+        p.write(3, 0x36);
+        write(&mut p, 8);
+        assert_eq!(runs(&run(&mut p, 18))[1..], [4, 4, 4]);
+    }
+
+    #[test]
+    fn new_count_does_not_change_a_one_shot() {
+        let mut p = channel(0x32, 10);
+        p.set_gate(0, false);
+        p.set_gate(0, true);
+        let mut s = run(&mut p, 4);
+        write(&mut p, 5);
+        s.extend(run(&mut p, 20));
+        assert_eq!(runs(&s), [10]);
+        p.set_gate(0, false);
+        p.set_gate(0, true);
+        assert_eq!(runs(&run(&mut p, 20)), [5]);
     }
 
     #[test]

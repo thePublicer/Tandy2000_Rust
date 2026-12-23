@@ -65,6 +65,10 @@ real-speed floppies the gap later moves in steps of up to a disk turn.
 - A screen fetch holds up the CPU only if it needs the bus.
 - Writing or formatting 1024-byte sectors stores the whole sector; the core
   stores 512 bytes.
+- 8253: a count written while a channel is counting waits for the end of the
+  one-shot (mode 1), period (mode 2) or half-cycle (mode 3), and only when both
+  bytes are written, as Intel's 8254 data sheet says. The core starts it at once,
+  which disturbs a held note when a program writes the same count again.
 - Keys and floppy events take effect between instructions.
 
 ## From the machine, not faults
